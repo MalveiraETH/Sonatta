@@ -1,37 +1,79 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
+import {
+  findLatestInvite,
+  findLatestRequest,
+  markInviteAccepted,
+  normalizeEmail,
+  INVITE_CANCELLED_REASON,
+  NOT_AUTHORIZED_REASON,
+  REQUEST_DENIED_REASON,
+} from '../../shared/accessControl.ts';
 
-// Aplica o perfil de acesso definido no convite quando a pessoa entra pela primeira vez.
+// Primeiro acesso: registra a solicitação de cadastro e aplica o perfil do convite.
+// Sem aprovação do administrador, o usuário entra com acesso pendente (bloqueado no app).
 export default async function (req) {
   try {
     const base44 = createClientFromRequest(req);
 
-    // Chamada pelo hook de primeiro acesso, quando ainda não há sessão de usuário no app.
     const body = await req.json().catch(() => ({}));
-    const email = String(body.email || '').trim().toLowerCase();
-    if (!email) return Response.json({ allow: true });
+    const email = normalizeEmail(body.email);
+    const fullName = String(body.full_name || '').trim();
 
-    const result = await base44.asServiceRole.entities.AccessInvite.filter({ email });
-    const list = Array.isArray(result) ? result : result?.items || [];
-    const invite = list.sort((a, b) => new Date(b.created_date) - new Date(a.created_date))[0];
-    if (!invite) return Response.json({ allow: true });
+    if (!email) {
+      return Response.json({ allow: false, reason: 'E-mail não informado.' });
+    }
+
+    const invite = await findLatestInvite(base44, email);
+    if (!invite) {
+      return Response.json({ allow: false, reason: NOT_AUTHORIZED_REASON });
+    }
 
     if (invite.status === 'cancelado') {
+      return Response.json({ allow: false, reason: INVITE_CANCELLED_REASON });
+    }
+
+    const role = invite.role || 'user';
+    const existing = await findLatestRequest(base44, email);
+
+    if (existing?.status === 'negado') {
+      return Response.json({ allow: false, reason: REQUEST_DENIED_REASON });
+    }
+
+    if (existing?.status === 'aprovado') {
+      await markInviteAccepted(base44, invite);
       return Response.json({
-        allow: false,
-        reason: 'Seu convite de acesso foi cancelado. Fale com o administrador da Sonatta.',
+        allow: true,
+        app_user_fields: {
+          role: existing.requested_role || role,
+          access_status: 'ativo',
+        },
       });
     }
 
-    if (invite.status === 'pendente') {
-      await base44.asServiceRole.entities.AccessInvite.update(invite.id, {
-        status: 'aceito',
-        accepted_at: new Date().toISOString(),
+    if (!existing) {
+      await base44.asServiceRole.entities.AccessRequest.create({
+        email,
+        full_name: fullName || invite.full_name || '',
+        requested_role: role,
+        status: 'pendente',
+        requested_at: new Date().toISOString(),
+        invite_id: invite.id,
       });
     }
 
-    return Response.json({ allow: true, role: invite.role || 'user' });
+    await markInviteAccepted(base44, invite);
+
+    return Response.json({
+      allow: true,
+      app_user_fields: {
+        role: existing?.requested_role || role,
+        access_status: 'pendente',
+      },
+    });
   } catch (error) {
-    // Nunca bloqueia o acesso por falha interna: o perfil pode ser ajustado depois pelo administrador.
-    return Response.json({ allow: true, error: error.message });
+    return Response.json({
+      allow: false,
+      reason: `Não foi possível concluir seu cadastro agora. Tente novamente em instantes. (${error.message})`,
+    });
   }
 }

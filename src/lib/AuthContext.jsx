@@ -92,6 +92,13 @@ export const AuthProvider = ({ children }) => {
       // Now check if the user is authenticated
       setIsLoadingAuth(true);
       const currentUser = await base44.auth.me();
+      if (currentUser?.access_status === 'pendente') {
+        setUser(null);
+        setIsAuthenticated(false);
+        setAuthError({ type: 'access_pending', message: 'Cadastro aguardando aprovação' });
+        setIsLoadingAuth(false);
+        return;
+      }
       if (currentUser?.access_status === 'inativo') {
         setUser(null);
         setIsAuthenticated(false);

@@ -14,14 +14,16 @@
       "type": "string",
       "enum": [
         "ativo",
+        "pendente",
         "inativo"
       ],
       "enumColors": [
         "green",
+        "yellow",
         "red"
       ],
       "default": "ativo",
-      "description": "Situa\u00e7\u00e3o do acesso do usu\u00e1rio ao sistema"
+      "description": "Situa\u00e7\u00e3o do acesso do usu\u00e1rio ao sistema (pendente = cadastro aguardando aprova\u00e7\u00e3o)"
     }
   },
   "required": [

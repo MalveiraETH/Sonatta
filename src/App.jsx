@@ -40,6 +40,8 @@ const AuthenticatedApp = () => {
       return <UserNotRegisteredError />;
     } else if (authError.type === 'access_blocked') {
       return <AccessBlocked />;
+    } else if (authError.type === 'access_pending') {
+      return <AccessBlocked pending />;
     } else if (authError.type === 'auth_required') {
       // Redirect to login automatically
       navigateToLogin();

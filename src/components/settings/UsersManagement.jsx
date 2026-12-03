@@ -40,6 +40,7 @@ import {
 import { UserPlus, Shield, User, Loader2, UserX, UserCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import PendingInvitesCard from './PendingInvitesCard';
+import AccessRequestsCard from './AccessRequestsCard';
 
 const roleLabels = {
   admin: 'Administrador',
@@ -72,6 +73,8 @@ export default function UsersManagement() {
   const [saving, setSaving] = useState(false);
   const [deleteUser, setDeleteUser] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [accessRequests, setAccessRequests] = useState([]);
+  const [processingRequest, setProcessingRequest] = useState(null);
 
   useEffect(() => {
     loadData();
@@ -80,15 +83,20 @@ export default function UsersManagement() {
   const loadData = async () => {
     setLoading(true);
     const me = await base44.auth.me();
-    const [allUsers, pendingInvites] = await Promise.all([
+    const isAdmin = me?.role === 'admin';
+    const [allUsers, pendingInvites, pendingRequests] = await Promise.all([
       base44.entities.User.list(),
-      me?.role === 'admin'
+      isAdmin
         ? base44.entities.AccessInvite.filter({ status: 'pendente' }, { sort: '-created_date', limit: 100 })
+        : Promise.resolve({ items: [] }),
+      isAdmin
+        ? base44.entities.AccessRequest.filter({ status: 'pendente' }, { sort: '-created_date', limit: 100 })
         : Promise.resolve({ items: [] }),
     ]);
     setCurrentUser(me);
     setUsers(allUsers);
     setInvites(pendingInvites.items || []);
+    setAccessRequests(pendingRequests.items || []);
     setLoading(false);
   };
 
@@ -180,6 +188,31 @@ export default function UsersManagement() {
     }
   };
 
+  const handleDecideRequest = async (request, decision) => {
+    setProcessingRequest(request.id);
+    try {
+      const response = await base44.functions.invoke('decidirSolicitacaoAcesso', {
+        request_id: request.id,
+        decision,
+        role: request.requested_role || 'user',
+      });
+      if (response.data?.error) throw new Error(response.data.error);
+      toast.success(
+        decision === 'aprovar'
+          ? `Acesso liberado para ${request.email}`
+          : `Cadastro de ${request.email} negado`
+      );
+      loadData();
+    } catch (e) {
+      toast.error(`Erro ao decidir a solicitação: ${e?.message || 'Tente novamente'}`);
+    } finally {
+      setProcessingRequest(null);
+    }
+  };
+
+  const handleApproveRequest = (request) => handleDecideRequest(request, 'aprovar');
+  const handleDenyRequest = (request) => handleDecideRequest(request, 'negar');
+
   const handleSaveRole = async () => {
     setSaving(true);
     try {
@@ -270,6 +303,9 @@ export default function UsersManagement() {
                       {u.id === currentUser?.id && (
                         <Badge variant="outline" className="text-xs">Você</Badge>
                       )}
+                      {u.access_status === 'pendente' && (
+                        <Badge className="text-xs bg-amber-100 text-amber-700 hover:bg-amber-100">Pendente</Badge>
+                      )}
                       {u.access_status === 'inativo' && (
                         <Badge className="text-xs bg-red-100 text-red-700 hover:bg-red-100">Inativo</Badge>
                       )}
@@ -324,6 +360,15 @@ export default function UsersManagement() {
       </Card>
 
       {currentUser?.role === 'admin' && (
+        <AccessRequestsCard
+          requests={accessRequests}
+          onApprove={handleApproveRequest}
+          onDeny={handleDenyRequest}
+          processingId={processingRequest}
+        />
+      )}
+
+      {currentUser?.role === 'admin' && (
         <PendingInvitesCard
           invites={invites}
           onResend={handleResendInvite}
@@ -374,7 +419,7 @@ export default function UsersManagement() {
               </Select>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed">
-              O perfil escolhido é aplicado automaticamente quando a pessoa entrar no sistema pela primeira vez. Ela recebe por e-mail o link para criar a senha.
+              A pessoa recebe o e-mail, cria o próprio login e senha, e só entra no sistema depois que você aprovar o cadastro em "Cadastros aguardando aprovação". O perfil escolhido aqui é o que será aplicado na aprovação.
             </p>
           </div>
           <DialogFooter>
