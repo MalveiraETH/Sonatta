@@ -42,13 +42,14 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import NewSaleForm from '@/components/sales/NewSaleForm';
+import InternalSaleDialog from '@/components/sales/InternalSaleDialog';
 import GenerateCarneDialog from '@/components/contracts/GenerateCarneDialog';
 import InvoiceDialog from '@/components/sales/InvoiceDialog';
 import SaleDetailsDialog from '@/components/sales/SaleDetailsDialog';
 import QuitarSaldoDialog from '@/components/sales/QuitarSaldoDialog';
 import PullToRefreshIndicator from '@/components/ui/PullToRefreshIndicator';
 import { usePullToRefresh } from '@/components/utils/usePullToRefresh';
-import { Search, Filter, MoreVertical, Eye, MessageCircle, FileSignature, X, Plus, Wallet, ShoppingCart, TrendingUp, DollarSign, XCircle, FileText, Info, Pencil } from 'lucide-react';
+import { Search, Filter, MoreVertical, Eye, MessageCircle, FileSignature, X, Plus, Wallet, ShoppingCart, TrendingUp, DollarSign, XCircle, FileText, Info, Pencil, ShoppingBag } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -67,6 +68,7 @@ export default function Sales() {
   const [searchTerm, setSearchTerm] = useState(() => new URLSearchParams(window.location.search).get('search') || '');
   const [statusFilter, setStatusFilter] = useState('all');
   const [formOpen, setFormOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
   const [selectedSale, setSelectedSale] = useState(null);
   const [contractOpen, setContractOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -438,10 +440,20 @@ Obrigado pela preferência!
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Vendas</h1>
             <p className="text-sm text-slate-500 mt-1">{sales.length} vendas registradas</p>
           </div>
-          <Button onClick={() => { setSelectedSale(null); setFormOpen(true); }} className="bg-[#6B3FA0] hover:bg-[#834CB8] w-full sm:w-auto">
-            <Plus className="h-4 w-4 mr-2" />
-            Nova Venda
-          </Button>
+          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+            <Button
+              variant="outline"
+              onClick={() => setInternalOpen(true)}
+              className="border-[#6B3FA0] text-[#6B3FA0] hover:bg-[#6B3FA0]/10 w-full sm:w-auto"
+            >
+              <ShoppingBag className="h-4 w-4 mr-2" />
+              Venda Interna
+            </Button>
+            <Button onClick={() => { setSelectedSale(null); setFormOpen(true); }} className="bg-[#6B3FA0] hover:bg-[#834CB8] w-full sm:w-auto">
+              <Plus className="h-4 w-4 mr-2" />
+              Nova Venda
+            </Button>
+          </div>
         </div>
 
         {/* KPIs */}
@@ -897,6 +909,7 @@ Obrigado pela preferência!
 
       {/* Modals */}
       <NewSaleForm open={formOpen} onOpenChange={setFormOpen} onSuccess={loadData} />
+      <InternalSaleDialog open={internalOpen} onOpenChange={setInternalOpen} onSuccess={loadData} />
 
       <NewSaleForm open={editFormOpen} onOpenChange={setEditFormOpen} sale={saleToEdit} onSuccess={loadData} />
 

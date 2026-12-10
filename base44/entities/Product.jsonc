@@ -94,13 +94,14 @@
       "enum": [
         "disponivel",
         "reservado",
+        "em_teste",
         "vendido",
         "baixo_estoque",
         "indisponivel",
         "descartado"
       ],
       "default": "disponivel",
-      "description": "Status do produto"
+      "description": "Status do produto (em_teste = aparelho fora do estoque, associado a um teste)"
     },
     "min_stock": {
       "type": "number",

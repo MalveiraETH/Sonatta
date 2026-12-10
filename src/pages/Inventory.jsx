@@ -102,6 +102,8 @@ export default function Inventory() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [trialSearch, setTrialSearch] = useState('');
+  const [movementSearch, setMovementSearch] = useState('');
   const [serializedFormOpen, setSerializedFormOpen] = useState(false);
   const [nonSerializedFormOpen, setNonSerializedFormOpen] = useState(false);
   const [trialFormOpen, setTrialFormOpen] = useState(false);
@@ -155,7 +157,7 @@ export default function Inventory() {
 
   useEffect(() => {
     filterMovements();
-  }, [movements, typeFilter]);
+  }, [movements, typeFilter, movementSearch]);
 
   const loadData = async () => {
     try {
@@ -205,6 +207,15 @@ export default function Inventory() {
 
     if (typeFilter !== 'all') {
       filtered = filtered.filter(m => m.type === typeFilter);
+    }
+
+    if (movementSearch.trim()) {
+      const term = movementSearch.toLowerCase();
+      filtered = filtered.filter(m =>
+        m.product_name?.toLowerCase().includes(term) ||
+        m.reason?.toLowerCase().includes(term) ||
+        m.created_by?.toLowerCase().includes(term)
+      );
     }
 
     setFilteredMovements(filtered);
@@ -329,6 +340,19 @@ export default function Inventory() {
   const trialProducts = serializedProducts.filter(p => p.status !== 'descartado' && (p.is_trial || trialProductIds.includes(p.id)));
   // IDs de todos os produtos de trial (para excluir da aba Produto A)
   const allTrialIds = new Set(trialProducts.map(p => p.id));
+
+  // Busca na aba Trial (aparelho, NS, cliente ou número do teste)
+  const filteredTrialProducts = trialProducts.filter(p => {
+    if (!trialSearch.trim()) return true;
+    const term = trialSearch.toLowerCase();
+    const test = trialProductMap[p.id]?.test;
+    return (
+      p.name?.toLowerCase().includes(term) ||
+      p.serial_number?.toLowerCase().includes(term) ||
+      test?.client_name?.toLowerCase().includes(term) ||
+      test?.test_number?.toLowerCase().includes(term)
+    );
+  });
 
   // Apenas produtos disponíveis (não vendidos/reservados/descartados) e não em trial
   const serializedAvailable = serializedProducts.filter(p => p.status === 'disponivel' && !allTrialIds.has(p.id));
@@ -921,11 +945,27 @@ export default function Inventory() {
             )}
           </div>
 
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Input
+              value={trialSearch}
+              onChange={(e) => setTrialSearch(e.target.value)}
+              placeholder="Buscar por aparelho, NS, cliente ou nº do teste..."
+              className="pl-9"
+            />
+          </div>
+
           {trialProducts.length === 0 ? (
             <Card className="p-8 text-center text-slate-500">
               <Ear className="h-10 w-10 mx-auto mb-2 text-slate-300" />
               <p className="font-medium">Nenhum aparelho de trial cadastrado</p>
               <p className="text-sm text-slate-400 mt-1">Clique em "Novo Trial" para cadastrar um aparelho de teste</p>
+            </Card>
+          ) : filteredTrialProducts.length === 0 ? (
+            <Card className="p-8 text-center text-slate-500">
+              <Search className="h-8 w-8 mx-auto mb-2 text-slate-300" />
+              <p className="font-medium">Nenhum aparelho encontrado</p>
+              <p className="text-sm text-slate-400 mt-1">Ajuste a busca para ver outros aparelhos de trial</p>
             </Card>
           ) : (
             <>
@@ -944,11 +984,11 @@ export default function Inventory() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {trialProducts.map(product => {
+                    {filteredTrialProducts.map(product => {
                       const trialInfo = trialProductMap[product.id];
                       const test = trialInfo?.test;
                       return (
-                        <TableRow key={product.id} className="hover:bg-slate-50 cursor-pointer" onClick={() => handleRowClick(product, 'trial')}>
+                        <TableRow key={product.id} className={`cursor-pointer ${test ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-slate-50'}`} onClick={() => handleRowClick(product, 'trial')}>
                           <TableCell className="font-medium">{product.name}</TableCell>
                           <TableCell className="text-sm text-slate-600">{product.serial_number}</TableCell>
                           <TableCell className="text-sm">{test?.client_name || '-'}</TableCell>
@@ -1007,11 +1047,11 @@ export default function Inventory() {
 
               {/* Mobile Cards */}
               <div className="lg:hidden space-y-3">
-                {trialProducts.map(product => {
+                {filteredTrialProducts.map(product => {
                   const trialInfo = trialProductMap[product.id];
                   const test = trialInfo?.test;
                   return (
-                    <Card key={product.id} className="p-4 cursor-pointer" onClick={() => handleRowClick(product, 'trial')}>
+                    <Card key={product.id} className={`p-4 cursor-pointer ${test ? 'border-amber-300 bg-amber-50' : ''}`} onClick={() => handleRowClick(product, 'trial')}>
                       <div className="space-y-2">
                         <div className="flex items-start justify-between">
                           <div className="flex-1">
@@ -1305,6 +1345,18 @@ export default function Inventory() {
           {/* Filters - Desktop */}
           <Card className="p-4 hidden lg:block">
             <div className="flex items-end gap-3">
+              <div className="flex-1">
+                <Label className="text-sm mb-2">Buscar</Label>
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <Input
+                    value={movementSearch}
+                    onChange={(e) => setMovementSearch(e.target.value)}
+                    placeholder="Produto, motivo ou usuário..."
+                    className="pl-9"
+                  />
+                </div>
+              </div>
               <div className="w-48">
                 <Label className="text-sm mb-2">Tipo</Label>
                 <Select value={typeFilter} onValueChange={setTypeFilter}>
@@ -1323,7 +1375,16 @@ export default function Inventory() {
           </Card>
 
           {/* Filters - Mobile */}
-          <div className="lg:hidden">
+          <div className="lg:hidden space-y-3">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Input
+                value={movementSearch}
+                onChange={(e) => setMovementSearch(e.target.value)}
+                placeholder="Buscar produto, motivo ou usuário..."
+                className="pl-9"
+              />
+            </div>
             <Select value={typeFilter} onValueChange={setTypeFilter}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>

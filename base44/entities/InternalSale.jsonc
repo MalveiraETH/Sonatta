@@ -1,0 +1,74 @@
+{
+  "name": "InternalSale",
+  "type": "object",
+  "properties": {
+    "sale_number": {
+      "type": "string",
+      "description": "N\u00famero da venda interna (VNI-0001)"
+    },
+    "sale_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Data do consumo interno"
+    },
+    "items": {
+      "type": "array",
+      "description": "Produtos consumidos internamente",
+      "items": {
+        "type": "object",
+        "properties": {
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unit_cost": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "total_cost": {
+      "type": "number",
+      "description": "Custo total do consumo interno (R$)"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Motivo do consumo interno"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Observa\u00e7\u00f5es"
+    },
+    "created_by_name": {
+      "type": "string",
+      "description": "Usu\u00e1rio que registrou a venda interna"
+    }
+  },
+  "required": [
+    "sale_number",
+    "sale_date",
+    "items"
+  ],
+  "rls": {
+    "read": true,
+    "create": true,
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
