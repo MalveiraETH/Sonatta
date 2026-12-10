@@ -10,6 +10,10 @@
       "type": "string",
       "description": "Telefone de contato da empresa"
     },
+    "cpf": {
+      "type": "string",
+      "description": "CPF do usu\u00e1rio (somente n\u00fameros), usado para identificar a pessoa no sistema"
+    },
     "access_status": {
       "type": "string",
       "enum": [

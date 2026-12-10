@@ -33,6 +33,20 @@ export default async function (req) {
     }
 
     const role = invite.role || 'user';
+
+    // Conta criada diretamente pelo administrador: entra liberada, sem aprovação manual.
+    if (invite.created_by_admin) {
+      await markInviteAccepted(base44, invite);
+      return Response.json({
+        allow: true,
+        app_user_fields: {
+          role,
+          access_status: 'ativo',
+          ...(invite.cpf ? { cpf: invite.cpf } : {}),
+        },
+      });
+    }
+
     const existing = await findLatestRequest(base44, email);
 
     if (existing?.status === 'negado') {

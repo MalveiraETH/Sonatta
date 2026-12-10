@@ -58,6 +58,14 @@ const roleColors = {
   user: 'bg-slate-100 text-slate-700',
 };
 
+const formatCpf = (value) =>
+  String(value || '')
+    .replace(/\D/g, '')
+    .slice(0, 11)
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+
 export default function UsersManagement() {
   const [users, setUsers] = useState([]);
   const [invites, setInvites] = useState([]);
@@ -66,6 +74,7 @@ export default function UsersManagement() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteCpf, setInviteCpf] = useState('');
   const [inviteRole, setInviteRole] = useState('user');
   const [inviting, setInviting] = useState(false);
   const [editUser, setEditUser] = useState(null);
@@ -100,39 +109,67 @@ export default function UsersManagement() {
     setLoading(false);
   };
 
+  const resetForm = () => {
+    setInviteName('');
+    setInviteEmail('');
+    setInviteCpf('');
+    setInviteRole('user');
+    setInviteOpen(false);
+    loadData();
+  };
+
   const handleCreateUser = async () => {
     const email = inviteEmail.trim().toLowerCase();
     const fullName = inviteName.trim();
     const role = inviteRole;
+    const cpf = inviteCpf.replace(/\D/g, '');
     if (!email) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       toast.error('Informe um e-mail válido');
       return;
     }
+    if (cpf.length !== 11) {
+      toast.error('Informe o CPF com 11 dígitos');
+      return;
+    }
     setInviting(true);
     try {
-      // Pessoa que já tem acesso: apenas atualiza o perfil
+      const cpfOwner = users.find(
+        (u) => (u.cpf || '').replace(/\D/g, '') === cpf && (u.email || '').toLowerCase() !== email
+      );
+      if (cpfOwner) {
+        toast.error(`Este CPF já está vinculado a ${cpfOwner.full_name || cpfOwner.email}`);
+        return;
+      }
+
+      const sameCpf = await base44.entities.AccessInvite.filter({ cpf, status: 'pendente' }, { limit: 5 });
+      const otherInvite = (sameCpf.items || []).find((i) => (i.email || '').toLowerCase() !== email);
+      if (otherInvite) {
+        toast.error(`Este CPF já está em uma conta pendente: ${otherInvite.email}`);
+        return;
+      }
+
+      // Pessoa que já tem acesso: apenas atualiza o perfil e o CPF
       const existing = users.find((u) => (u.email || '').toLowerCase() === email);
       if (existing) {
         await base44.entities.User.update(existing.id, {
           role,
+          cpf,
           ...(fullName ? { full_name: fullName } : {}),
         });
         toast.success(`${fullName || email} já tinha acesso. Perfil atualizado para ${roleLabels[role] || role}`);
-        setInviteName('');
-        setInviteEmail('');
-        setInviteRole('user');
-        setInviteOpen(false);
-        loadData();
+        resetForm();
         return;
       }
 
-      // Registra o convite com o perfil escolhido antes de enviar o e-mail
+      // Conta criada pelo administrador: entra liberada no primeiro acesso, sem aprovação manual
       const inviteData = {
         email,
         full_name: fullName,
+        cpf,
         role,
         status: 'pendente',
+        created_by_admin: true,
         invited_at: new Date().toISOString(),
         invited_by_name: currentUser.full_name || currentUser.email,
       };
@@ -146,19 +183,10 @@ export default function UsersManagement() {
 
       await base44.users.inviteUser(email, role === 'admin' ? 'admin' : 'user');
 
-      await base44.integrations.Core.SendEmail({
-        to: currentUser.email,
-        subject: 'Novo convite de acesso - Sonatta',
-        body: `Olá ${currentUser.full_name},\n\nUm convite de acesso foi enviado no sistema Sonatta:\n\nNome: ${fullName || '(não informado)'}\nE-mail: ${email}\nPerfil de acesso: ${roleLabels[role] || role}\n\nA pessoa receberá um e-mail com o link para criar a senha. O perfil escolhido é aplicado automaticamente no primeiro acesso.\n\nSonatta - Soluções Auditivas`,
-      });
-      toast.success(`Convite enviado para ${email} com o perfil ${roleLabels[role] || role}`);
-      setInviteName('');
-      setInviteEmail('');
-      setInviteRole('user');
-      setInviteOpen(false);
-      loadData();
+      toast.success(`Conta criada para ${email}. A pessoa recebe o e-mail para definir a senha e já entra com o perfil ${roleLabels[role] || role}`);
+      resetForm();
     } catch (e) {
-      toast.error(`Erro ao enviar convite: ${e?.message || 'Tente novamente'}`);
+      toast.error(`Erro ao criar usuário: ${e?.message || 'Tente novamente'}`);
     } finally {
       setInviting(false);
     }
@@ -275,7 +303,7 @@ export default function UsersManagement() {
               className="bg-[#6B3FA0] hover:bg-[#5a3388] text-white gap-2"
             >
               <UserPlus className="h-4 w-4" />
-              Convidar Usuário
+              Criar Usuário
             </Button>
           )}
         </CardHeader>
@@ -285,6 +313,7 @@ export default function UsersManagement() {
               <TableRow>
                 <TableHead>Nome</TableHead>
                 <TableHead>E-mail</TableHead>
+                <TableHead>CPF</TableHead>
                 <TableHead>Papel</TableHead>
                 {currentUser?.role === 'admin' && <TableHead className="text-right">Ações</TableHead>}
               </TableRow>
@@ -312,6 +341,7 @@ export default function UsersManagement() {
                     </div>
                   </TableCell>
                   <TableCell className="text-slate-600">{u.email}</TableCell>
+                  <TableCell className="text-slate-600">{u.cpf ? formatCpf(u.cpf) : '—'}</TableCell>
                   <TableCell>
                     <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${roleColors[u.role] || roleColors.user}`}>
                       {roleLabels[u.role] || u.role}
@@ -382,7 +412,7 @@ export default function UsersManagement() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <UserPlus className="h-5 w-5 text-[#6B3FA0]" />
-              Convidar Usuário
+              Criar Usuário
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -404,6 +434,15 @@ export default function UsersManagement() {
               />
             </div>
             <div className="space-y-2">
+              <Label>CPF</Label>
+              <Input
+                placeholder="000.000.000-00"
+                value={inviteCpf}
+                onChange={(e) => setInviteCpf(formatCpf(e.target.value))}
+                inputMode="numeric"
+              />
+            </div>
+            <div className="space-y-2">
               <Label>Perfil de acesso</Label>
               <Select value={inviteRole} onValueChange={setInviteRole}>
                 <SelectTrigger>
@@ -419,13 +458,17 @@ export default function UsersManagement() {
               </Select>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed">
-              A pessoa recebe o e-mail, cria o próprio login e senha, e só entra no sistema depois que você aprovar o cadastro em "Cadastros aguardando aprovação". O perfil escolhido aqui é o que será aplicado na aprovação.
+              A conta é criada já liberada, com o perfil escolhido, sem etapa de aprovação. A pessoa recebe o e-mail de acesso e define a própria senha no primeiro acesso: por segurança, o administrador não define nem visualiza a senha de outro usuário.
             </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setInviteOpen(false)}>Cancelar</Button>
-            <Button onClick={handleCreateUser} disabled={inviting || !inviteEmail.trim()} className="bg-[#6B3FA0] hover:bg-[#5a3388] text-white">
-              {inviting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Enviar Convite'}
+            <Button
+              onClick={handleCreateUser}
+              disabled={inviting || !inviteEmail.trim() || inviteCpf.replace(/\D/g, '').length !== 11}
+              className="bg-[#6B3FA0] hover:bg-[#5a3388] text-white"
+            >
+              {inviting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Criar Conta'}
             </Button>
           </DialogFooter>
         </DialogContent>

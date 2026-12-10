@@ -10,6 +10,10 @@
       "type": "string",
       "description": "Nome informado no convite"
     },
+    "cpf": {
+      "type": "string",
+      "description": "CPF do usu\u00e1rio (somente n\u00fameros)"
+    },
     "role": {
       "type": "string",
       "enum": [
@@ -43,6 +47,11 @@
       ],
       "default": "pendente",
       "description": "Situa\u00e7\u00e3o do convite"
+    },
+    "created_by_admin": {
+      "type": "boolean",
+      "default": false,
+      "description": "Conta criada diretamente por um administrador (entra liberada, sem aprova\u00e7\u00e3o manual)"
     },
     "invited_at": {
       "type": "string",
