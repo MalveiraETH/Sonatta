@@ -13,7 +13,8 @@ import CurrencyInput from '@/components/ui/CurrencyInput';
 const SUPPLIERS = ['Phonak', 'Widex', 'Oticon', 'Signia', 'Starkey', 'ReSound', 'Unitron', 'Outro'];
 
 export default function RepairForm({ open, onClose, repair, onSaved, preselectedClient }) {
-  const [clients, setClients] = useState([]);
+  const [clientResults, setClientResults] = useState([]);
+  const [searchingClients, setSearchingClients] = useState(false);
   const [professionals, setProfessionals] = useState([]);
   const [serializedProducts, setSerializedProducts] = useState([]);
   const [form, setForm] = useState({});
@@ -24,10 +25,36 @@ export default function RepairForm({ open, onClose, repair, onSaved, preselected
   const [snErrorIndex, setSnErrorIndex] = useState(null);
 
   useEffect(() => {
-    base44.entities.Client.list('-full_name', 200).then(setClients);
     base44.entities.Professional.list('-full_name', 50).then(setProfessionals);
     base44.entities.Product.filter({ stock_type: 'serializado' }, '-created_date', 500).then(setSerializedProducts);
   }, []);
+
+  // Busca de clientes direto no servidor, para alcançar todos os cadastros
+  useEffect(() => {
+    const term = clientSearch.trim();
+    if (term.length < 2) {
+      setClientResults([]);
+      setSearchingClients(false);
+      return;
+    }
+    let active = true;
+    setSearchingClients(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await base44.entities.Client.filter({
+          $or: [
+            { full_name: { $regex: term, $options: 'i' } },
+            { cpf: { $regex: term } },
+            { phone: { $regex: term } },
+          ],
+        }, { limit: 20 });
+        if (active) setClientResults(res.items || res);
+      } finally {
+        if (active) setSearchingClients(false);
+      }
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [clientSearch]);
 
   useEffect(() => {
     if (repair) {
@@ -129,7 +156,7 @@ export default function RepairForm({ open, onClose, repair, onSaved, preselected
   };
 
   const handleClientSelect = (clientId) => {
-    const client = clients.find(c => c.id === clientId);
+    const client = clientResults.find(c => c.id === clientId);
     if (client) {
       set('client_id', client.id);
       set('client_name', client.full_name);
@@ -192,11 +219,6 @@ export default function RepairForm({ open, onClose, repair, onSaved, preselected
     onClose();
   };
 
-  const filteredClients = clients.filter(c =>
-    c.full_name?.toLowerCase().includes(clientSearch.toLowerCase()) ||
-    c.phone?.includes(clientSearch)
-  );
-
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -213,9 +235,10 @@ export default function RepairForm({ open, onClose, repair, onSaved, preselected
               value={clientSearch !== '' ? clientSearch : (form.client_name || '')}
               onChange={e => { setClientSearch(e.target.value); set('client_id', ''); set('client_name', ''); }}
             />
-            {clientSearch !== '' && !form.client_id && (
+            {clientSearch.trim().length >= 2 && !form.client_id && (
               <div className="border rounded-md max-h-40 overflow-y-auto bg-white shadow-md z-10">
-                {filteredClients.slice(0, 8).map(c => (
+                {searchingClients && <div className="px-3 py-2 text-sm text-slate-400">Buscando...</div>}
+                {clientResults.slice(0, 8).map(c => (
                   <div
                     key={c.id}
                     className="px-3 py-2 hover:bg-slate-50 cursor-pointer text-sm"
@@ -224,7 +247,7 @@ export default function RepairForm({ open, onClose, repair, onSaved, preselected
                     {c.full_name} — {c.phone}
                   </div>
                 ))}
-                {filteredClients.length === 0 && <div className="px-3 py-2 text-sm text-slate-400">Nenhum cliente encontrado</div>}
+                {!searchingClients && clientResults.length === 0 && <div className="px-3 py-2 text-sm text-slate-400">Nenhum cliente encontrado</div>}
               </div>
             )}
           </div>
