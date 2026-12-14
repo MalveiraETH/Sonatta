@@ -23,6 +23,39 @@ export default function RepairForm({ open, onClose, repair, onSaved, preselected
   const [snSearch, setSnSearch] = useState('');
   const [snFocusedIndex, setSnFocusedIndex] = useState(null);
   const [snErrorIndex, setSnErrorIndex] = useState(null);
+  const [productResults, setProductResults] = useState([]);
+  const [searchingProducts, setSearchingProducts] = useState(false);
+
+  const snTerm = snFocusedIndex !== null ? (form.products?.[snFocusedIndex]?.serial_number || '') : '';
+
+  // Busca de aparelhos direto no servidor, para alcançar todo o estoque
+  useEffect(() => {
+    const term = snTerm.trim();
+    if (term.length < 2) {
+      setProductResults([]);
+      setSearchingProducts(false);
+      return;
+    }
+    let active = true;
+    setSearchingProducts(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await base44.entities.Product.filter({
+          stock_type: 'serializado',
+          $or: [
+            { serial_number: { $regex: term, $options: 'i' } },
+            { name: { $regex: term, $options: 'i' } },
+            { model: { $regex: term, $options: 'i' } },
+            { brand: { $regex: term, $options: 'i' } },
+          ],
+        }, { limit: 20 });
+        if (active) setProductResults(res.items || res);
+      } finally {
+        if (active) setSearchingProducts(false);
+      }
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [snTerm]);
 
   useEffect(() => {
     base44.entities.Professional.list('-full_name', 50).then(setProfessionals);
@@ -155,6 +188,26 @@ export default function RepairForm({ open, onClose, repair, onSaved, preselected
     );
   };
 
+  // Junta os aparelhos do cliente já carregados com os resultados da busca no servidor
+  const productOptionsFor = (index) => {
+    const local = filteredProductsFor(index);
+    const ids = new Set(local.map(p => p.id));
+    return [...local, ...productResults.filter(p => !ids.has(p.id))].slice(0, 8);
+  };
+
+  // Procura o aparelho pelo SN na lista carregada e, se não achar, no servidor
+  const findProductBySerial = async (serial) => {
+    const norm = serial.trim().toLowerCase();
+    const local = serializedProducts.find(p => p.serial_number?.trim().toLowerCase() === norm);
+    if (local) return local;
+    const res = await base44.entities.Product.filter({
+      stock_type: 'serializado',
+      serial_number: { $regex: serial.trim(), $options: 'i' },
+    }, { limit: 20 });
+    const items = res.items || res;
+    return items.find(p => p.serial_number?.trim().toLowerCase() === norm) || null;
+  };
+
   const handleClientSelect = (clientId) => {
     const client = clientResults.find(c => c.id === clientId);
     if (client) {
@@ -185,28 +238,36 @@ export default function RepairForm({ open, onClose, repair, onSaved, preselected
       return;
     }
 
-    // Validar SNs no estoque
+    // Validar SNs no estoque e completar os dados do aparelho
+    setLoading(true);
+    const resolvedProducts = [];
     for (let i = 0; i < products.length; i++) {
       const p = products[i];
       if (p.serial_number) {
-        const exists = serializedProducts.some(
-          sp => sp.serial_number?.trim().toLowerCase() === p.serial_number.trim().toLowerCase()
-        );
-        if (!exists) {
+        const found = await findProductBySerial(p.serial_number);
+        if (!found) {
           setSnErrorIndex(i);
+          setLoading(false);
           alert(`Produto com SN "${p.serial_number}" não encontrado no estoque.`);
           return;
         }
+        resolvedProducts.push({
+          ...p,
+          product_id: p.product_id || found.id,
+          serial_number: found.serial_number || p.serial_number,
+          device_name: p.device_name || [found.brand, found.model, found.name].filter(Boolean).join(' '),
+        });
+      } else {
+        resolvedProducts.push(p);
       }
     }
 
-    setLoading(true);
     const payload = {
       ...form,
-      products,
+      products: resolvedProducts,
       // Mantém campos legados (principal) para compatibilidade com listas/timeline
-      serial_number: products[0].serial_number,
-      device_name: products[0].device_name,
+      serial_number: resolvedProducts[0].serial_number,
+      device_name: resolvedProducts[0].device_name,
     };
 
     if (repair?.id) {
@@ -282,9 +343,10 @@ export default function RepairForm({ open, onClose, repair, onSaved, preselected
                       autoComplete="off"
                       className={snErrorIndex === index ? 'border-red-500' : ''}
                     />
-                    {snFocusedIndex === index && prod.serial_number && filteredProductsFor(index).length > 0 && (
+                    {snFocusedIndex === index && prod.serial_number && (searchingProducts || productOptionsFor(index).length > 0) && (
                       <div className="absolute left-0 right-0 top-full mt-1 border rounded-md max-h-40 overflow-y-auto bg-white shadow-lg z-50">
-                        {filteredProductsFor(index).slice(0, 8).map(p => (
+                        {searchingProducts && <div className="px-3 py-2 text-sm text-slate-400">Buscando...</div>}
+                        {productOptionsFor(index).map(p => (
                           <div
                             key={p.id}
                             className="px-3 py-2 hover:bg-purple-50 cursor-pointer text-sm border-b last:border-0"
