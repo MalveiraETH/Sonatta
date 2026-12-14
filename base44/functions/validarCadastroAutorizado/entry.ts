@@ -32,7 +32,16 @@ export default async function (req) {
       await base44.asServiceRole.entities.AccessInvite.update(invite.id, { full_name: fullName });
     }
 
-    return Response.json({ allow: true, role: invite.role || 'user' });
+    // Conta criada pelo administrador entra liberada; convite comum entra pendente de aprovação.
+    const released = !!invite.created_by_admin;
+
+    return Response.json({
+      allow: true,
+      role: invite.role || 'user',
+      created_by_admin: released,
+      cpf: invite.cpf || '',
+      access_status: released ? 'ativo' : 'pendente',
+    });
   } catch (error) {
     return Response.json({
       allow: false,

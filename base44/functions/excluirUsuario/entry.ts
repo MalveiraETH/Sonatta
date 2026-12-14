@@ -22,6 +22,18 @@ export default async function (req) {
 
     await base44.asServiceRole.entities.User.delete(user_id);
 
+    // Sem cancelar o convite, a pessoa conseguiria criar a conta de novo e recuperar o acesso.
+    const email = String(target.email || '').trim().toLowerCase();
+    if (email) {
+      const invites = await base44.asServiceRole.entities.AccessInvite.filter({ email });
+      const list = Array.isArray(invites) ? invites : invites?.items || [];
+      for (const invite of list) {
+        if (invite.status !== 'cancelado') {
+          await base44.asServiceRole.entities.AccessInvite.update(invite.id, { status: 'cancelado' });
+        }
+      }
+    }
+
     return Response.json({ success: true, deleted_email: target.email });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });

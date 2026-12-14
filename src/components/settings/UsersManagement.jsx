@@ -75,7 +75,7 @@ export default function UsersManagement() {
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteCpf, setInviteCpf] = useState('');
-  const [inviteRole, setInviteRole] = useState('user');
+  const [inviteRole, setInviteRole] = useState('recepcao');
   const [inviting, setInviting] = useState(false);
   const [editUser, setEditUser] = useState(null);
   const [editRole, setEditRole] = useState('');
@@ -102,9 +102,12 @@ export default function UsersManagement() {
         ? base44.entities.AccessRequest.filter({ status: 'pendente' }, { sort: '-created_date', limit: 100 })
         : Promise.resolve({ items: [] }),
     ]);
+    const userList = Array.isArray(allUsers) ? allUsers : allUsers?.items || [];
+    // Convite de quem já tem conta não é mais pendência
+    const accountEmails = new Set(userList.map((u) => (u.email || '').toLowerCase()));
     setCurrentUser(me);
-    setUsers(allUsers);
-    setInvites(pendingInvites.items || []);
+    setUsers(userList);
+    setInvites((pendingInvites.items || []).filter((i) => !accountEmails.has((i.email || '').toLowerCase())));
     setAccessRequests(pendingRequests.items || []);
     setLoading(false);
   };
@@ -113,7 +116,7 @@ export default function UsersManagement() {
     setInviteName('');
     setInviteEmail('');
     setInviteCpf('');
-    setInviteRole('user');
+    setInviteRole('recepcao');
     setInviteOpen(false);
     loadData();
   };
@@ -354,7 +357,7 @@ export default function UsersManagement() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => { setEditUser(u); setEditRole(u.role || 'user'); }}
+                            onClick={() => { setEditUser(u); setEditRole(u.role || 'recepcao'); }}
                           >
                             Alterar Papel
                           </Button>
@@ -453,7 +456,6 @@ export default function UsersManagement() {
                   <SelectItem value="fonoaudiologo">Fonoaudiólogo(a)</SelectItem>
                   <SelectItem value="comercial">Consultor Comercial</SelectItem>
                   <SelectItem value="recepcao">Recepção</SelectItem>
-                  <SelectItem value="user">Usuário</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -494,7 +496,6 @@ export default function UsersManagement() {
                 <SelectItem value="fonoaudiologo">Fonoaudiólogo(a)</SelectItem>
                 <SelectItem value="comercial">Consultor Comercial</SelectItem>
                 <SelectItem value="recepcao">Recepção</SelectItem>
-                <SelectItem value="user">Usuário</SelectItem>
               </SelectContent>
             </Select>
           </div>
